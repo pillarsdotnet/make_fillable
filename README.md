@@ -179,6 +179,11 @@ Tool settings live in [`pyproject.toml`](pyproject.toml) (`[tool.ruff]`,
 pinned in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) and can be bumped
 with `pre-commit autoupdate`.
 
+Ruff runs with `select = ["ALL"]`. Before changing how lint findings are handled,
+read the linting policy in [CONTRIBUTING.md](CONTRIBUTING.md): fix what is
+fixable, and otherwise suppress per-line with an explanatory `# noqa` /
+`# type: ignore` — never via global or per-file ignores.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
