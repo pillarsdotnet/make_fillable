@@ -40,10 +40,12 @@ line-length = 100
 src = ["src"]
 
 [tool.ruff.lint]
-# Ruff defaults (E4/E7/E9 + pyflakes F) plus import sorting (I), pyupgrade (UP)
-# and comprehension checks (C4).  The narrow pycodestyle subset avoids fighting
-# the module's deliberate column-aligned constants (E2xx).
-select = ["E4", "E7", "E9", "F", "I", "UP", "C4"]
+# Enable the entire Ruff rule set; suppress only mutually-incompatible rules.
+select = ["ALL"]
+ignore = [
+    "D203",  # conflicts with D211 — keep D211 (no blank line before class docstring)
+    "D213",  # conflicts with D212 — keep D212 (summary on first line)
+]
 
 [tool.mypy]
 # No explicit python_version: mypy checks against the running interpreter.
