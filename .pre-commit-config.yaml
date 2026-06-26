@@ -1,0 +1,28 @@
+# Pre-commit hooks for make_fillable.
+#   * ruff         — lint the Python code
+#   * mypy         — type-check the Python code
+#   * markdownlint — lint the Markdown (README.md)
+#
+# Setup:   pre-commit install        (installs the git hook)
+# Run all: pre-commit run --all-files
+# Bump:    pre-commit autoupdate
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.20
+    hooks:
+      - id: ruff
+        args: [--fix]
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.1.0
+    hooks:
+      - id: mypy
+        files: ^src/
+        additional_dependencies:
+          - numpy
+          - pikepdf
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.49.0
+    hooks:
+      - id: markdownlint
