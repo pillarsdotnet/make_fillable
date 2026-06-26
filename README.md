@@ -152,6 +152,33 @@ documents differ (denser grids, smaller checkboxes, etc.).
 - Detection is heuristic. Very faint scans, skew, or unusual layouts may need
   threshold tuning.
 
+## Development
+
+The repository ships [pre-commit](https://pre-commit.com/) hooks that lint and
+type-check on every commit:
+
+- **ruff** — lints the Python code (`src/`)
+- **mypy** — type-checks the Python code (`src/`)
+- **markdownlint** — lints the Markdown (`README.md`)
+
+Enable them once after cloning:
+
+```bash
+pip install pre-commit        # or: pipx install pre-commit
+pre-commit install
+```
+
+Run them against everything on demand:
+
+```bash
+pre-commit run --all-files
+```
+
+Tool settings live in [`pyproject.toml`](pyproject.toml) (`[tool.ruff]`,
+`[tool.mypy]`) and [`.markdownlint.yaml`](.markdownlint.yaml); hook versions are
+pinned in [`.pre-commit-config.yaml`](.pre-commit-config.yaml) and can be bumped
+with `pre-commit autoupdate`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
