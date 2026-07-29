@@ -66,8 +66,18 @@ CELL_MIN_W_PX     = 40          # ignore slivers narrower than this
 CELL_MIN_H_PX     = 18          # ignore slivers shorter than this
 CELL_MAX_W_RATIO  = 0.90        # a cell can't span almost the whole page
 CELL_SOLIDITY     = 0.50        # component must fill ≥ this fraction of its bbox
-CELL_EMPTY_DARK   = 0.03        # cell interior must be at least this blank to get a field
 CELL_INSET_PX     = 6           # shrink the field inside the cell borders
+CELL_BORDER_TOL_PX = 4          # how close a line sits to a cell edge to be its border
+
+# Deciding whether a cell is blank.  An ink-area ratio alone scales with cell
+# size, so a printed caption in a wide cell measures as blank as an empty one
+# (e.g. "Key Activities Completed" fills 2.8% of its column).  Instead, discard
+# speckle-sized ink and look for clusters large enough to be printed glyphs.
+CELL_PROBE_INSET_PX    = 4      # inset used when probing a cell's interior
+CELL_SPECKLE_AREA_PX   = 12     # ink clusters this small are scanner noise
+CELL_GLYPH_MIN_H_PX    = 10     # a printed glyph is at least this tall at 300 dpi
+CELL_GLYPH_MIN_AREA_PX = 24     # …and covers at least this many dark pixels
+CELL_RESIDUAL_DARK     = 0.03   # ceiling on leftover ink (shading, halftones)
 
 # Checkbox detection (hollow square = outer contour with a large empty hole)
 CB_MIN_SIDE_PX    = 26
@@ -96,12 +106,41 @@ def render_pages(pdf_path: Path, dpi: int = 300) -> list[np.ndarray]:
 
 # ── table-cell detection ─────────────────────────────────────────────────────────
 
+def cell_is_blank(gray: np.ndarray, cell: tuple[int, int, int, int]) -> bool:
+    """Return ``True`` when a table cell holds no printed content.
+
+    Speckle-sized ink clusters are ignored first, so scanner noise cannot
+    disqualify a cell.  Any surviving cluster tall and solid enough to be a
+    printed glyph then marks the cell as occupied, regardless of how small a
+    fraction of a wide cell it covers.  Leftover ink that never forms a glyph —
+    shading, a halftone image — is judged by area ratio instead.
+    """
+    x, y, w, h = cell
+    i = CELL_PROBE_INSET_PX
+    interior = gray[y + i:y + h - i, x + i:x + w - i]
+    if interior.size == 0:
+        return False
+
+    ink = (interior < DARK_THRESHOLD).astype(np.uint8)
+    count, _, stats, _ = cv2.connectedComponentsWithStats(ink, 8)
+    residual = 0
+    for c in range(1, count):                       # component 0 is the background
+        area   = int(stats[c, cv2.CC_STAT_AREA])
+        height = int(stats[c, cv2.CC_STAT_HEIGHT])
+        if area <= CELL_SPECKLE_AREA_PX:
+            continue
+        if height >= CELL_GLYPH_MIN_H_PX and area >= CELL_GLYPH_MIN_AREA_PX:
+            return False                            # printed glyph ⇒ cell is in use
+        residual += area
+    return residual / interior.size < CELL_RESIDUAL_DARK
+
+
 def detect_tables(gray: np.ndarray) -> tuple[list, list]:
     """Locate bordered table grids.
 
-    Return ``(empty_cells, table_regions)``: *empty_cells* are blank cells that
-    should become fields, and *table_regions* are whole-grid bounding boxes used
-    to suppress underline fields drawn on a grid's own ruling lines.
+    Return ``(empty_cells, cells)``: *empty_cells* are the blank cells that
+    should become fields, and *cells* is every detected cell, used to recognise
+    (and suppress) underline candidates that are really a grid's ruling lines.
     """
     img_h, img_w = gray.shape
     blur  = cv2.GaussianBlur(gray, (3, 3), 0)
@@ -129,30 +168,40 @@ def detect_tables(gray: np.ndarray) -> tuple[list, list]:
             continue
         cells.append((x, y, w, h))
 
-    empty_cells = []
-    for (x, y, w, h) in cells:
-        interior = gray[y + 4:y + h - 4, x + 4:x + w - 4]
-        if interior.size and np.sum(interior < DARK_THRESHOLD) / interior.size < CELL_EMPTY_DARK:
-            empty_cells.append((x, y, w, h))
-
-    # Whole-grid bounding boxes: paint all cells, dilate, take contour bboxes.
-    table_regions: list = []
-    if cells:
-        mask = np.zeros((img_h, img_w), np.uint8)
-        for (x, y, w, h) in cells:
-            mask[y:y + h, x:x + w] = 255
-        mask = cv2.dilate(mask, np.ones((25, 25), np.uint8))
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        table_regions = [cv2.boundingRect(c) for c in contours]
-
-    return empty_cells, table_regions
+    empty_cells = [cell for cell in cells if cell_is_blank(gray, cell)]
+    return empty_cells, cells
 
 # ── underline-segment detection ────────────────────────────────────────────────
+
+def is_grid_ruling(seg: tuple[int, int, int, int], cells: list, empty_cells: list) -> bool:
+    """Return ``True`` when underline candidate *seg* is really a table's own ruling.
+
+    *seg* is ``(x, y, w, h)`` in image space.  A candidate is a ruling line when
+    it runs along the top or bottom border of any detected cell, and is also
+    rejected when it falls inside an empty cell, since that cell already becomes
+    a field in its own right.  An inline blank printed *inside* a text-filled
+    cell (e.g. Social History) is neither, so it survives as a text field.
+    """
+    x, y, w, h = seg
+    mid_y = y + h // 2
+
+    for cx, cy, cw, ch in cells:
+        if x >= cx + cw or x + w <= cx:
+            continue                                       # no horizontal overlap
+        if (abs(mid_y - cy) <= CELL_BORDER_TOL_PX
+                or abs(mid_y - (cy + ch)) <= CELL_BORDER_TOL_PX):
+            return True
+
+    pad = CELL_INSET_PX + CELL_BORDER_TOL_PX
+    return any(ey - pad <= mid_y <= ey + eh + pad and x < ex + ew and x + w > ex
+               for ex, ey, ew, eh in empty_cells)
+
 
 def detect_raw_segments(
     gray: np.ndarray,
     page_w_px: int,
     empty_cells: list,
+    cells: list,
 ) -> list:
     """Return filtered blank-underline segments as ``(x1, y1, x2, y2)``."""
     blur  = cv2.GaussianBlur(gray, (3, 3), 0)
@@ -183,13 +232,8 @@ def detect_raw_segments(
                     and np.sum(above < DARK_THRESHOLD) / above.size > ABOVE_MAX_DARK_RATIO
                     and len(slash_centers_above(gray, x, y, x + w)) != DATE_SLASH_COUNT):
                 continue
-            # filter 3: ruling line of a fill-in grid — suppress only lines that
-            # border an EMPTY cell (those cells become fields themselves).  Inline
-            # blanks inside text-filled cells (e.g. Social History) are kept.
-            cy = y + h // 2
-            pad = CELL_INSET_PX + 4
-            if any(ey - pad <= cy <= ey + eh + pad and x < ex + ew and x + w > ex
-                   for ex, ey, ew, eh in empty_cells):
+            # filter 3: ruling line of a fill-in grid, not a writable blank
+            if is_grid_ruling((x, y, w, h), cells, empty_cells):
                 continue
             # filter 4: heavy ink directly below (text underscores, not form blanks)
             bot = min(gray.shape[0], y + h + 8)
@@ -488,8 +532,8 @@ def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, 
         if "/Annots" not in page:
             page.Annots = Array()
 
-        empty_cells, _table_regions = detect_tables(gray)
-        raw_segments = detect_raw_segments(gray, img_w, empty_cells)
+        empty_cells, cells = detect_tables(gray)
+        raw_segments = detect_raw_segments(gray, img_w, empty_cells, cells)
         classified   = classify_lines(gray, raw_segments, img_w)
         checkboxes   = detect_checkboxes(gray)
 
