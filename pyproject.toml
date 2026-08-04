@@ -7,7 +7,7 @@ name = "make_fillable"
 version = "1.0.0"
 description = "Convert a scanned form PDF into a fillable AcroForm PDF using OpenCV and pikepdf"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "pillarsdotnet", email = "pillarsdotnet@gmail.com" }]
 keywords = ["pdf", "acroform", "forms", "ocr", "opencv", "pikepdf", "scanning"]
@@ -48,8 +48,11 @@ ignore = [
 ]
 
 [tool.mypy]
-# No explicit python_version: mypy checks against the running interpreter.
-# (Recent mypy requires >= 3.10, and bundled numpy stubs use 3.12+ syntax.)
+# Pin the target so mypy checks the language level we actually support
+# (requires-python) instead of whatever interpreter happens to run the hook.
+# This requires numpy < 2.5 for type-checking; see the note in
+# .pre-commit-config.yaml.
+python_version = "3.11"
 files = ["src"]
 ignore_missing_imports = false
 warn_unused_ignores = true
