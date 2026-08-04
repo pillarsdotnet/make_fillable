@@ -19,7 +19,11 @@ repos:
       - id: mypy
         files: ^src/
         additional_dependencies:
-          - numpy
+          # numpy 2.5 rewrote its stubs with PEP 695 ``type`` statements, which
+          # mypy only parses when python_version >= 3.12. Staying below 2.5
+          # keeps the stubs readable at our 3.11 target (see [tool.mypy] in
+          # pyproject.toml); drop the ceiling once we require 3.12+.
+          - numpy<2.5
           - pikepdf
 
   - repo: https://github.com/igorshubovych/markdownlint-cli

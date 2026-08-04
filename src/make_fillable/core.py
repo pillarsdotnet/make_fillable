@@ -25,49 +25,49 @@ import numpy as np
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
 
-# ── tuneable thresholds ────────────────────────────────────────────────────────
+# ── tuneable thresholds ───────────────────────────────────────────────────────
 
 # General
-DARK_THRESHOLD     = 128        # grayscale value below which a pixel counts as ink
-SAME_ROW_TOL_PX    = 6          # vertical tolerance for treating segments as one row
+DARK_THRESHOLD     = 128        # below this grayscale value a pixel is ink
+SAME_ROW_TOL_PX    = 6          # vertical tolerance for same-row segments
 
 # Text-field underline detection
 LINE_MIN_WIDTH_RATIO   = 0.04   # minimum line width as fraction of page width
-LINE_MAX_WIDTH_RATIO   = 0.85   # lines wider than this are decorative/header rules
+LINE_MAX_WIDTH_RATIO   = 0.85   # wider than this ⇒ decorative/header rule
 LINE_MAX_HEIGHT_PX     = 6      # morphological kernel height for line isolation
-LINE_MERGE_GAP_PX      = 20     # horizontal gap to merge non-date collinear segments
-ABOVE_BAND_PX          = 28     # height of the band scanned directly above an underline
-ABOVE_MAX_DARK_RATIO   = 0.04   # band must be at least this blank; more ink ⇒ underlined text
-BELOW_INK_MEAN_MAX     = 160    # mean brightness under a line that still means "text below"
+LINE_MERGE_GAP_PX      = 20     # gap for merging non-date collinear pieces
+ABOVE_BAND_PX          = 28     # band height scanned above an underline
+ABOVE_MAX_DARK_RATIO   = 0.04   # more ink than this above ⇒ underlined text
+BELOW_INK_MEAN_MAX     = 160    # under this mean brightness ⇒ text below
 
 # Date-field detection (multi-segment form: ___ / ___ / ___)
-DATE_MAX_GAP_PX    = 70         # max pixel gap between date segments (one slash)
-DATE_SLASH_INK     = 0.04       # minimum ink ratio in gap to confirm a slash character
-DATE_MAX_SEG_RATIO = 0.15       # each date segment must be < this fraction of page width
-DATE_WIDTH_TOL     = 0.45       # segments must be within this ratio of each other in width
-DATE_SLASH_COUNT   = 2          # a date underline carries exactly two slash glyphs
+DATE_MAX_GAP_PX    = 70         # pixel gap between date segments (a slash)
+DATE_SLASH_INK     = 0.04       # minimum ink ratio in gap to confirm a slash
+DATE_MAX_SEG_RATIO = 0.15       # max segment width as a fraction of the page
+DATE_WIDTH_TOL     = 0.45       # max width mismatch between date segments
+DATE_SLASH_COUNT   = 2          # a date underline carries two slash glyphs
 
 # Date-field detection (continuous underline with two slashes printed above it)
-SLASH_BAND_PX      = 16         # band height scanned above a line for slash glyphs
-SLASH_MIN_INK_ROWS = 2          # column counts as inked when this many dark pixels stacked
-SLASH_MIN_WIDTH_PX = 2          # minimum width of a slash glyph's column cluster
+SLASH_BAND_PX      = 16         # band scanned above a line for slash glyphs
+SLASH_MIN_INK_ROWS = 2          # dark pixels stacked ⇒ the column is inked
+SLASH_MIN_WIDTH_PX = 2          # minimum width of a slash column cluster
 SLASH_MAX_WIDTH_PX = 16         # a slash glyph is a narrow column cluster
-SLASH_EDGE_MARGIN  = 0.10       # slashes must sit in the interior, not at the line ends
-SLASH_SPLIT_PAD_PX = 10         # gap left around each slash so fields never cover it
+SLASH_EDGE_MARGIN  = 0.10       # slashes must sit in the line interior
+SLASH_SPLIT_PAD_PX = 10         # gap left around each slash glyph
 
 # Field height: scan upward from the underline until we hit printed text
 MAX_FIELD_HEIGHT_PX  = 80       # absolute scan ceiling in pixels
-TEXT_DARK_ROW_RATIO  = 0.10     # a row is "text" when this fraction of its pixels are dark
-MIN_FIELD_HEIGHT_PT  = 16       # floor: enough room for a 10pt line + descenders,
-                                # so viewers don't bottom-anchor text onto the line
+TEXT_DARK_ROW_RATIO  = 0.10     # a row is text at this share of dark pixels
+MIN_FIELD_HEIGHT_PT  = 16       # floor: room for a 10pt line + descenders,
+                                # so viewers don't bottom-anchor the text
 
 # Table-cell detection
 CELL_MIN_W_PX     = 40          # ignore slivers narrower than this
 CELL_MIN_H_PX     = 18          # ignore slivers shorter than this
 CELL_MAX_W_RATIO  = 0.90        # a cell can't span almost the whole page
-CELL_SOLIDITY     = 0.50        # component must fill ≥ this fraction of its bbox
+CELL_SOLIDITY     = 0.50        # component must fill ≥ this share of its bbox
 CELL_INSET_PX     = 6           # shrink the field inside the cell borders
-CELL_BORDER_TOL_PX = 4          # how close a line sits to a cell edge to be its border
+CELL_BORDER_TOL_PX = 4          # distance from a cell edge to be its border
 
 # Deciding whether a cell is blank.  An ink-area ratio alone scales with cell
 # size, so a printed caption in a wide cell measures as blank as an empty one
@@ -75,7 +75,7 @@ CELL_BORDER_TOL_PX = 4          # how close a line sits to a cell edge to be its
 # speckle-sized ink and look for clusters large enough to be printed glyphs.
 CELL_PROBE_INSET_PX    = 4      # inset used when probing a cell's interior
 CELL_SPECKLE_AREA_PX   = 12     # ink clusters this small are scanner noise
-CELL_GLYPH_MIN_H_PX    = 10     # a printed glyph is at least this tall at 300 dpi
+CELL_GLYPH_MIN_H_PX    = 10     # a printed glyph is this tall at 300 dpi
 CELL_GLYPH_MIN_AREA_PX = 24     # …and covers at least this many dark pixels
 CELL_RESIDUAL_DARK     = 0.03   # ceiling on leftover ink (shading, halftones)
 
@@ -85,9 +85,9 @@ CB_MAX_SIDE_PX    = 48
 CB_ASPECT_TOL     = 0.18        # must be nearly square
 CB_HOLE_RATIO     = 0.58        # hole bbox area / box bbox area (thin border)
 CB_INTERIOR_INK   = 0.12        # interior must be nearly empty
-CB_DEDUP_DIST_PX  = 15          # boxes closer than this are treated as duplicates
+CB_DEDUP_DIST_PX  = 15          # boxes closer than this count as duplicates
 
-# ── rendering ──────────────────────────────────────────────────────────────────
+# ── rendering ─────────────────────────────────────────────────────────────────
 
 def render_pages(pdf_path: Path, dpi: int = 300) -> list[np.ndarray]:
     """Render every page of *pdf_path* to a list of BGR images via pdftoppm."""
@@ -104,7 +104,7 @@ def render_pages(pdf_path: Path, dpi: int = 300) -> list[np.ndarray]:
         return [cv2.imread(str(p))
                 for p in sorted(Path(tmp).glob("page-*.png"))]
 
-# ── table-cell detection ─────────────────────────────────────────────────────────
+# ── table-cell detection ──────────────────────────────────────────────────────
 
 def cell_is_blank(gray: np.ndarray, cell: tuple[int, int, int, int]) -> bool:
     """Return ``True`` when a table cell holds no printed content.
@@ -124,13 +124,13 @@ def cell_is_blank(gray: np.ndarray, cell: tuple[int, int, int, int]) -> bool:
     ink = (interior < DARK_THRESHOLD).astype(np.uint8)
     count, _, stats, _ = cv2.connectedComponentsWithStats(ink, 8)
     residual = 0
-    for c in range(1, count):                       # component 0 is the background
+    for c in range(1, count):                   # component 0 is the background
         area   = int(stats[c, cv2.CC_STAT_AREA])
         height = int(stats[c, cv2.CC_STAT_HEIGHT])
         if area <= CELL_SPECKLE_AREA_PX:
             continue
         if height >= CELL_GLYPH_MIN_H_PX and area >= CELL_GLYPH_MIN_AREA_PX:
-            return False                            # printed glyph ⇒ cell is in use
+            return False                        # printed glyph ⇒ cell is in use
         residual += area
     return residual / interior.size < CELL_RESIDUAL_DARK
 
@@ -159,7 +159,7 @@ def detect_tables(gray: np.ndarray) -> tuple[list, list]:
     for i in range(1, n):
         x, y, w, h, area = stats[i]
         if x <= 1 or y <= 1 or x + w >= img_w - 1 or y + h >= img_h - 1:
-            continue                               # background / border-touching
+            continue                              # background / border-touching
         if w < CELL_MIN_W_PX or h < CELL_MIN_H_PX:
             continue
         if w > img_w * CELL_MAX_W_RATIO:
@@ -171,10 +171,12 @@ def detect_tables(gray: np.ndarray) -> tuple[list, list]:
     empty_cells = [cell for cell in cells if cell_is_blank(gray, cell)]
     return empty_cells, cells
 
-# ── underline-segment detection ────────────────────────────────────────────────
+# ── underline-segment detection ───────────────────────────────────────────────
 
-def is_grid_ruling(seg: tuple[int, int, int, int], cells: list, empty_cells: list) -> bool:
-    """Return ``True`` when underline candidate *seg* is really a table's own ruling.
+def is_grid_ruling(seg: tuple[int, int, int, int],
+                   cells: list,
+                   empty_cells: list) -> bool:
+    """Return ``True`` when *seg* is really a table's own ruling line.
 
     *seg* is ``(x, y, w, h)`` in image space.  A candidate is a ruling line when
     it runs along the top or bottom border of any detected cell, and is also
@@ -187,7 +189,7 @@ def is_grid_ruling(seg: tuple[int, int, int, int], cells: list, empty_cells: lis
 
     for cx, cy, cw, ch in cells:
         if x >= cx + cw or x + w <= cx:
-            continue                                       # no horizontal overlap
+            continue                                     # no horizontal overlap
         if (abs(mid_y - cy) <= CELL_BORDER_TOL_PX
                 or abs(mid_y - (cy + ch)) <= CELL_BORDER_TOL_PX):
             return True
@@ -223,19 +225,21 @@ def detect_raw_segments(
             # filter 1: full-width decorative rule
             if w > max_w:
                 continue
-            # filter 2: require blank space above (reject underlined text/instructions).
-            # Exception: a date underline carries exactly two slash glyphs above it,
-            # which is still "blank enough" to be a writable field.
+            # filter 2: require blank space above (reject underlined text
+            # or instructions).  Exception: a date underline carries exactly
+            # two slash glyphs above it, which is still "blank enough" to be
+            # a writable field.
             sample_y = max(0, y - ABOVE_BAND_PX)
             above = gray[sample_y:y, x:x + w]
-            if (above.size > 0
-                    and np.sum(above < DARK_THRESHOLD) / above.size > ABOVE_MAX_DARK_RATIO
-                    and len(slash_centers_above(gray, x, y, x + w)) != DATE_SLASH_COUNT):
-                continue
+            ink   = np.sum(above < DARK_THRESHOLD)
+            if above.size > 0 and ink / above.size > ABOVE_MAX_DARK_RATIO:
+                slashes = slash_centers_above(gray, x, y, x + w)
+                if len(slashes) != DATE_SLASH_COUNT:
+                    continue
             # filter 3: ruling line of a fill-in grid, not a writable blank
             if is_grid_ruling((x, y, w, h), cells, empty_cells):
                 continue
-            # filter 4: heavy ink directly below (text underscores, not form blanks)
+            # filter 4: heavy ink below (text underscores, not form blanks)
             bot = min(gray.shape[0], y + h + 8)
             below = gray[y + h:bot, x:x + w]
             if below.size and below.mean() < BELOW_INK_MEAN_MAX:
@@ -244,7 +248,7 @@ def detect_raw_segments(
 
     return list({(r[0], r[1], r[2], r[3]) for r in raw})
 
-# ── date-field classification ──────────────────────────────────────────────────
+# ── date-field classification ─────────────────────────────────────────────────
 
 def gap_has_slash(gray: np.ndarray, seg_a: tuple, seg_b: tuple) -> bool:
     """Return ``True`` when the gap between two segments contains a slash."""
@@ -278,12 +282,12 @@ def slash_centers_above(gray: np.ndarray, x1: int, y1: int, x2: int) -> list:
     if start is not None:
         clusters.append((start, len(inked)))
 
-    width = x2 - x1
+    margin = SLASH_EDGE_MARGIN * (x2 - x1)
     centers = []
     for a, b in clusters:
         if SLASH_MIN_WIDTH_PX <= b - a <= SLASH_MAX_WIDTH_PX:
             cx = x1 + (a + b) // 2
-            if x1 + SLASH_EDGE_MARGIN * width < cx < x2 - SLASH_EDGE_MARGIN * width:
+            if x1 + margin < cx < x2 - margin:
                 centers.append(cx)
     return centers
 
@@ -302,7 +306,8 @@ def split_date_line(x1: int, y1: int, x2: int, y2: int, centers: list) -> list:
 # classify_lines implements the two-pass date/text grouping as one cohesive
 # algorithm; the nested-loop pass-1 search drives the branch count up, so the
 # complexity rules are suppressed rather than fragmenting the logic.
-def classify_lines(gray: np.ndarray, segments: list, page_w_px: int) -> list:  # noqa: C901, PLR0912
+def classify_lines(  # noqa: C901, PLR0912
+        gray: np.ndarray, segments: list, page_w_px: int) -> list:
     """Classify underline segments into text- and date-field descriptors.
 
     Each result is ``('date', [s1, s2, s3])`` (three date sub-fields) or
@@ -317,16 +322,22 @@ def classify_lines(gray: np.ndarray, segments: list, page_w_px: int) -> list:  #
         if i in used or (s1[2] - s1[0]) > page_w_px * DATE_MAX_SEG_RATIO:
             continue
         for j, s2 in enumerate(segments):
-            if j <= i or j in used or abs(s2[1] - s1[1]) > SAME_ROW_TOL_PX or s2[0] <= s1[2]:
+            if (j <= i or j in used
+                    or abs(s2[1] - s1[1]) > SAME_ROW_TOL_PX
+                    or s2[0] <= s1[2]):
                 continue
-            if not (0 < s2[0] - s1[2] <= DATE_MAX_GAP_PX) or not gap_has_slash(gray, s1, s2):
+            if (not (0 < s2[0] - s1[2] <= DATE_MAX_GAP_PX)
+                    or not gap_has_slash(gray, s1, s2)):
                 continue
             if (s2[2] - s2[0]) > page_w_px * DATE_MAX_SEG_RATIO:
                 continue
             for k, s3 in enumerate(segments):
-                if k <= j or k in used or abs(s3[1] - s1[1]) > SAME_ROW_TOL_PX or s3[0] <= s2[2]:
+                if (k <= j or k in used
+                        or abs(s3[1] - s1[1]) > SAME_ROW_TOL_PX
+                        or s3[0] <= s2[2]):
                     continue
-                if not (0 < s3[0] - s2[2] <= DATE_MAX_GAP_PX) or not gap_has_slash(gray, s2, s3):
+                if (not (0 < s3[0] - s2[2] <= DATE_MAX_GAP_PX)
+                        or not gap_has_slash(gray, s2, s3)):
                     continue
                 if (s3[2] - s3[0]) > page_w_px * DATE_MAX_SEG_RATIO:
                     continue
@@ -347,11 +358,12 @@ def classify_lines(gray: np.ndarray, segments: list, page_w_px: int) -> list:  #
         if (merged and abs(r[1] - merged[-1][1]) <= SAME_ROW_TOL_PX
                 and r[0] <= merged[-1][2] + LINE_MERGE_GAP_PX):
             p = merged[-1]
-            merged[-1] = (p[0], min(p[1], r[1]), max(p[2], r[2]), max(p[3], r[3]))
+            merged[-1] = (p[0], min(p[1], r[1]),
+                          max(p[2], r[2]), max(p[3], r[3]))
         else:
             merged.append(list(r))
 
-    # continuous-line dates: a single underline with exactly two slashes above it
+    # continuous-line dates: one underline with two slashes above it
     for x1, y1, x2, y2 in merged:
         centers = slash_centers_above(gray, x1, y1, x2)
         if len(centers) == DATE_SLASH_COUNT:
@@ -361,7 +373,7 @@ def classify_lines(gray: np.ndarray, segments: list, page_w_px: int) -> list:  #
 
     return results
 
-# ── checkbox detection ─────────────────────────────────────────────────────────
+# ── checkbox detection ────────────────────────────────────────────────────────
 
 # detect_checkboxes walks the contour hierarchy with several cohesive geometric
 # tests; keeping them inline reads better than extracting helpers, so C901 is
@@ -370,7 +382,8 @@ def detect_checkboxes(gray: np.ndarray) -> list:  # noqa: C901
     """Return ``(x, y, w, h)`` boxes for empty hollow square checkboxes."""
     blur  = cv2.GaussianBlur(gray, (3, 3), 0)
     _, bw = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    contours, hierarchy = cv2.findContours(bw, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    contours, hierarchy = cv2.findContours(
+        bw, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     if hierarchy is None:
         return []
     hierarchy = hierarchy[0]
@@ -378,14 +391,15 @@ def detect_checkboxes(gray: np.ndarray) -> list:  # noqa: C901
     boxes = []
     for i, c in enumerate(contours):
         if hierarchy[i][3] != -1 or hierarchy[i][2] == -1:
-            continue                                   # need outer contour with a hole
+            continue                       # need outer contour with a hole
         x, y, w, h = cv2.boundingRect(c)
         if not (CB_MIN_SIDE_PX <= w <= CB_MAX_SIDE_PX
                 and CB_MIN_SIDE_PX <= h <= CB_MAX_SIDE_PX):
             continue
         if abs(w - h) / max(w, h) > CB_ASPECT_TOL:
             continue
-        # largest hole must fill most of the box → thin border, not a glyph stroke
+        # the largest hole must fill most of the box → thin border, not
+        # a glyph stroke
         best, child = 0, hierarchy[i][2]
         while child != -1:
             _, _, cw, ch = cv2.boundingRect(contours[child])
@@ -402,13 +416,14 @@ def detect_checkboxes(gray: np.ndarray) -> list:  # noqa: C901
     boxes.sort(key=lambda b: (b[1], b[0]))
     deduped: list = []
     for b in boxes:
-        if any(abs(b[0] - d[0]) < CB_DEDUP_DIST_PX and abs(b[1] - d[1]) < CB_DEDUP_DIST_PX
+        if any(abs(b[0] - d[0]) < CB_DEDUP_DIST_PX
+               and abs(b[1] - d[1]) < CB_DEDUP_DIST_PX
                for d in deduped):
             continue
         deduped.append(b)
     return deduped
 
-# ── coordinate helpers ─────────────────────────────────────────────────────────
+# ── coordinate helpers ────────────────────────────────────────────────────────
 
 def px_to_pt(val: float, img_dim_px: float, page_dim_pt: float) -> float:
     """Convert a pixel measurement to PDF points."""
@@ -416,13 +431,14 @@ def px_to_pt(val: float, img_dim_px: float, page_dim_pt: float) -> float:
 
 
 def available_height_above(gray: np.ndarray, x1: int, y1: int, x2: int) -> int:
-    """Return clear pixel rows above an underline, stopping at the first text row."""
+    """Return the clear pixel rows above an underline, up to any text."""
     for dy in range(1, MAX_FIELD_HEIGHT_PX + 1):
         row_y = y1 - dy
         if row_y < 0:
             return max(dy - 1, 1)
         strip = gray[row_y, x1:x2]
-        if strip.size > 0 and np.sum(strip < DARK_THRESHOLD) / strip.size > TEXT_DARK_ROW_RATIO:
+        ink   = np.sum(strip < DARK_THRESHOLD)
+        if strip.size > 0 and ink / strip.size > TEXT_DARK_ROW_RATIO:
             return max(dy - 1, 1)
     return MAX_FIELD_HEIGHT_PX
 
@@ -431,15 +447,16 @@ def to_decimals(vals: list) -> Array:
     """Return *vals* as a pikepdf array of numbers rounded to 2 decimals."""
     return Array([Decimal(str(round(v, 2))) for v in vals])
 
-# ── main processing ────────────────────────────────────────────────────────────
+# ── main processing ───────────────────────────────────────────────────────────
 
 # process drives rendering, detection and PDF mutation for every page; the
 # per-page closures and field loops push it past the statement/branch limits,
 # but keeping one linear narrative is clearer than splitting it, so the
 # complexity rules are suppressed.
-def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, PLR0915
-    """Detect form fields in *input_pdf* and write a fillable PDF to *output_pdf*."""
-    print(f"Rendering pages from {input_pdf} …")  # noqa: T201  — CLI progress output
+def process(  # noqa: C901, PLR0912, PLR0915
+        input_pdf: Path, output_pdf: Path) -> None:
+    """Detect fields in *input_pdf*; write a fillable *output_pdf*."""
+    print(f"Rendering pages from {input_pdf} …")  # noqa: T201  — progress
     pages = render_pages(input_pdf)
 
     pdf        = pikepdf.open(input_pdf)
@@ -468,8 +485,10 @@ def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, 
 
     field_index = 0
 
-    for page_num, (img, page) in enumerate(zip(pages, pdf.pages)):
-        print(f"  Page {page_num + 1}/{page_count} …", end=" ", flush=True)  # noqa: T201
+    for page_num, (img, page) in enumerate(zip(pages, pdf.pages,
+                                               strict=True)):
+        print(f"  Page {page_num + 1}/{page_count} …",  # noqa: T201
+              end=" ", flush=True)
 
         gray         = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         img_h, img_w = gray.shape
@@ -490,12 +509,15 @@ def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, 
             return pt_y0 + pt_h - px_to_pt(py, img_h, pt_h)  # noqa: B023
 
         def make_text_rect(px_x1: float, px_y1: float, px_x2: float) -> list:
-            avail_px = available_height_above(gray, int(px_x1), int(px_y1), int(px_x2))  # noqa: B023
+            avail_px = available_height_above(
+                gray, int(px_x1), int(px_y1), int(px_x2))  # noqa: B023
             lly      = to_pdf_y(px_y1)
-            h_pt     = max(px_to_pt(avail_px, img_h, pt_h), MIN_FIELD_HEIGHT_PT)  # noqa: B023
+            h_pt     = max(px_to_pt(avail_px, img_h, pt_h),  # noqa: B023
+                           MIN_FIELD_HEIGHT_PT)
             return [to_pdf_x(px_x1), lly, to_pdf_x(px_x2), lly + h_pt]
 
-        def make_cell_rect(px_x: float, px_y: float, px_w: float, px_h: float) -> list:
+        def make_cell_rect(px_x: float, px_y: float,
+                           px_w: float, px_h: float) -> list:
             i = CELL_INSET_PX
             return [
                 to_pdf_x(px_x + i),
@@ -504,7 +526,8 @@ def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, 
                 to_pdf_y(px_y + i),
             ]
 
-        def make_checkbox_rect(px_x: float, px_y: float, px_w: float, px_h: float) -> list:
+        def make_checkbox_rect(px_x: float, px_y: float,
+                               px_w: float, px_h: float) -> list:
             return [
                 to_pdf_x(px_x),
                 to_pdf_y(px_y + px_h),
@@ -543,35 +566,41 @@ def process(input_pdf: Path, output_pdf: Path) -> None:  # noqa: C901, PLR0912, 
 
         # table cells (skip any cell that contains a checkbox)
         for (x, y, w, h) in empty_cells:
-            if any(x <= cx <= x + w and y <= cy <= y + h for cx, cy in cb_centers):
+            if any(x <= cx <= x + w and y <= cy <= y + h
+                   for cx, cy in cb_centers):
                 continue
-            add_text_field(make_cell_rect(x, y, w, h), f"cell_{page_num + 1}_{field_index}")
+            add_text_field(make_cell_rect(x, y, w, h),
+                           f"cell_{page_num + 1}_{field_index}")
             field_index += 1
             cell_count += 1
 
         # underlines and dates
         for item in classified:
             if item[0] == "date":
-                for seg, suffix in zip(item[1], ("month", "day", "year")):
+                for seg, suffix in zip(item[1], ("month", "day", "year"),
+                                       strict=True):
                     x1, y1, x2, _ = seg
-                    add_text_field(make_text_rect(x1, y1, x2),
-                                   f"date_{page_num + 1}_{field_index}_{suffix}")
+                    name = f"date_{page_num + 1}_{field_index}_{suffix}"
+                    add_text_field(make_text_rect(x1, y1, x2), name)
                     field_index += 1
                 date_count += 1
             else:
                 _, x1, y1, x2, _y2 = item
-                add_text_field(make_text_rect(x1, y1, x2), f"text_{page_num + 1}_{field_index}")
+                name = f"text_{page_num + 1}_{field_index}"
+                add_text_field(make_text_rect(x1, y1, x2), name)
                 field_index += 1
                 text_count += 1
 
         # checkboxes
         for (x, y, w, h) in checkboxes:
-            add_checkbox(make_checkbox_rect(x, y, w, h), f"cb_{page_num + 1}_{field_index}")
+            add_checkbox(make_checkbox_rect(x, y, w, h),
+                         f"cb_{page_num + 1}_{field_index}")
             field_index += 1
             cb_count += 1
 
-        print(f"{cell_count} cell, {text_count} text, {date_count} date, "  # noqa: T201
-              f"{cb_count} checkbox fields")
+        print(  # noqa: T201
+            f"{cell_count} cell, {text_count} text, {date_count} date, "
+            f"{cb_count} checkbox fields")
 
     pdf.save(output_pdf)
     print(f"\nSaved → {output_pdf}  ({field_index} fields total)")  # noqa: T201
@@ -582,8 +611,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         prog="make_fillable",
         description="Convert a scanned form PDF into a fillable AcroForm PDF.")
-    parser.add_argument("input", type=Path, help="path to the scanned input PDF")
-    parser.add_argument("output", type=Path, help="path to write the fillable PDF")
+    parser.add_argument("input", type=Path,
+                        help="path to the scanned input PDF")
+    parser.add_argument("output", type=Path,
+                        help="path to write the fillable PDF")
     args = parser.parse_args(argv)
     process(args.input, args.output)
 
