@@ -2,5 +2,10 @@
 
 export PYBUILD_DESTDIR=debian/make-fillable
 
+# There is no test suite; without this, pybuild's fallback "unittest discover"
+# imports the package, whose cv2 import needs python3-opencv - a runtime
+# dependency the build container does not carry.
+export PYBUILD_DISABLE=test
+
 %:
 	dh $@ --buildsystem=pybuild
