@@ -29,8 +29,8 @@ dependencies = [
 make_fillable = "make_fillable.core:main"
 
 [project.urls]
-Homepage = "https://github.com/pillarsdotnet/make_fillable"
-Source = "https://github.com/pillarsdotnet/make_fillable"
+Homepage = "https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable"
+Source = "https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,0 +1,32 @@
+Source: make-fillable
+Section: utils
+Priority: optional
+Maintainer: Robert August Vincent II (Bob) <pillarsdotnet@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable
+
+Package: make-fillable
+Architecture: all
+Depends:
+ python3-numpy,
+ python3-opencv,
+ python3-pikepdf,
+ ${misc:Depends},
+ ${python3:Depends},
+Description: convert a scanned form PDF into a fillable AcroForm PDF
+ make_fillable rasterises each page, uses OpenCV to find the places a human
+ would write, and injects matching interactive form fields back into the
+ original PDF with pikepdf. The page imagery is left untouched - only
+ AcroForm widgets are added - so the result looks identical on paper but
+ can be filled in and printed from any PDF viewer.
+ .
+ It creates one text field per empty cell of a bordered table grid, a text
+ field above each blank write-on line, three separate fields for date
+ blanks, and checkbox fields for small hollow squares.
