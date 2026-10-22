@@ -1,21 +1,21 @@
-# make_fillable
+# `make_fillable`
 
 Convert a **scanned form PDF** into a **fillable AcroForm PDF**.
 
 `make_fillable` rasterises each page, uses OpenCV to find the places a human
 would write, and injects matching interactive form fields back into the
-original PDF with [pikepdf](https://pikepdf.readthedocs.io/). The page imagery
+original PDF with [`pikepdf`](https://pikepdf.readthedocs.io/). The page imagery
 is left untouched — only AcroForm widgets are added — so the result looks
 identical on paper but can be filled in and printed from any PDF viewer.
 
 ## What it detects
 
-| Feature on the page | Field created |
-| --- | --- |
-| Bordered table grids | One text field per **empty** cell (header/label cells are skipped) |
-| Horizontal underlines (blank write-on lines) | A single text field sitting just above the line |
-| Date blanks `___/___/___` | **Three** separate fields (month / day / year) that don't cover the slashes |
-| Small hollow squares | Checkbox fields |
+| Feature on the page                          | Field created                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| Bordered table grids                         | One text field per **empty** cell (header/label cells are skipped)          |
+| Horizontal underlines (blank write-on lines) | A single text field sitting just above the line                             |
+| Date blanks `___/___/___`                    | **Three** separate fields (month / day / year) that don't cover the slashes |
+| Small hollow squares                         | Checkbox fields                                                             |
 
 It also tries hard to avoid false positives: full-width decorative rules,
 underlined instruction text, and a grid's own ruling lines are ignored, and
@@ -25,7 +25,7 @@ fields are sized to leave room for descenders so printed text clears the line.
 
 - **Python 3.9+**
 - **poppler-utils** — the `pdftoppm` command is used to rasterise pages and
-  must be on your `PATH`. This is a *system* dependency, not a pip package:
+  must be on your `PATH`. This is a _system_ dependency, not a pip package:
   - Debian/Ubuntu: `sudo apt install poppler-utils`
   - Fedora: `sudo dnf install poppler-utils`
   - macOS (Homebrew): `brew install poppler`
@@ -34,7 +34,7 @@ fields are sized to leave room for descenders so printed text clears the line.
 
 ## Installation
 
-### With pipx (recommended on Ubuntu/Debian)
+### With `pipx` (recommended on Ubuntu/Debian)
 
 [`pipx`](https://pipx.pypa.io/) installs the command into its own isolated
 environment and puts `make_fillable` on your `PATH` — and it works on modern
@@ -69,10 +69,10 @@ pip install -e .
 
 > **Note on OpenCV and externally-managed Pythons:** the package depends on
 > `opencv-python-headless` (no GUI libraries). On Debian/Ubuntu the system
-> Python is externally managed, so `pip install` must target a virtualenv —
-> and a fresh venv will try to download the (large) OpenCV wheel. If your
-> system already provides OpenCV/numpy/pikepdf via apt (`python3-opencv`,
-> `python3-pikepdf`, `python3-numpy`), reuse them by creating the venv from the
+> Python is externally managed, so `pip install` must target a `virtualenv` —
+> and a fresh `venv` will try to download the (large) OpenCV wheel. If your
+> system already provides OpenCV/`numpy`/`pikepdf` via apt (`python3-opencv`,
+> `python3-pikepdf`, `python3-numpy`), reuse them by creating the `venv` from the
 > **system** interpreter with `--system-site-packages` and installing with
 > `--no-deps` (no downloads required):
 >
@@ -81,8 +81,8 @@ pip install -e .
 > .venv/bin/pip install --no-deps .
 > ```
 >
-> The apt packages must match the interpreter the venv is built from: a venv
-> created by a *different* Python (e.g. one `uv` manages) cannot reuse them and
+> The apt packages must match the interpreter the `venv` is built from: a `venv`
+> created by a _different_ Python (e.g. one `uv` manages) cannot reuse them and
 > will fall back to downloading the wheels.
 
 ## Usage
@@ -145,7 +145,7 @@ documents differ (denser grids, smaller checkboxes, etc.).
 - Field **names** encode their page and a running index
   (`text_1_4`, `date_1_9_month`, `cell_4_57`, `cb_3_45`), so they are unique
   and stable for a given input.
-- Filled values render and print reliably from full PDF viewers (Okular,
+- Filled values render and print reliably from full PDF viewers (`Okular`,
   Evince, Firefox, Adobe Reader). Some lightweight viewers honour
   `NeedAppearances` inconsistently; if entries don't print, fill and print from
   one of the above or flatten the form first.
@@ -157,9 +157,9 @@ documents differ (denser grids, smaller checkboxes, etc.).
 The repository ships [pre-commit](https://pre-commit.com/) hooks that lint and
 type-check on every commit:
 
-- **ruff** — lints the Python code (`src/`)
-- **mypy** — type-checks the Python code (`src/`)
-- **markdownlint** — lints the Markdown (`README.md`)
+- **`ruff`** — lints the Python code (`src/`)
+- **`mypy`** — type-checks the Python code (`src/`)
+- **`markdownlint`** — lints the Markdown (`README.md`)
 
 Enable them once after cloning:
 

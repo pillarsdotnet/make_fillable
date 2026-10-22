@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
 """make_fillable — turn a scanned form PDF into a fillable AcroForm PDF."""
 
 from .core import main, process

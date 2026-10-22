@@ -21,14 +21,14 @@ future change — including automated/AI-assisted ones.**
 ### Ruff: everything on, suppress nothing globally
 
 Ruff is configured with `select = ["ALL"]` in `pyproject.toml`. The **only**
-permitted entries in the global `ignore` list are Ruff rules that are *mutually
-incompatible* with another enabled rule — enabling both would make the lint
+permitted entries in the global `ignore` list are Ruff rules that are _mutually
+incompatible_ with another enabled rule — enabling both would make the lint
 impossible to pass regardless of the code. Every such entry must carry a comment
 naming the conflicting rule and the choice made.
 
 Current conflict decisions:
 
-- `D203` is ignored so `D211` applies (no blank line before a class docstring).
+- `D203` is ignored so `D211` applies (no blank line before a class `docstring`).
 - `D213` is ignored so `D212` applies (multi-line summary on the first line).
 
 Do **not** add any other rule to the global `ignore`, and do **not** use
@@ -37,15 +37,15 @@ Do **not** add any other rule to the global `ignore`, and do **not** use
 ### Handling a finding
 
 First, **fix it if it is fixable** — prefer a real fix over a suppression: add a
-missing type annotation or docstring, replace a magic value with a named
+missing type annotation or `docstring`, replace a magic value with a named
 constant, rewrite the code (e.g. a comprehension for `PERF401`), rename a
 variable, and so on.
 
 Only if a rule **genuinely cannot or should not be satisfied**, suppress it with
-a **per-line control comment**, and explain *why* in a comment:
+a **per-line control comment**, and explain _why_ in a comment:
 
 - Ruff: `# noqa: <CODE>` on the offending line.
-- mypy: `# type: ignore[<code>]` on the offending line.
+- `mypy`: `# type: ignore[<code>]` on the offending line.
 - Add a short comment (inline or just above) giving the reason the rule does not
   apply at that spot.
 
