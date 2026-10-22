@@ -1,0 +1,5 @@
+# The PyPI build of OpenCV is opencv-python-headless, which has no Debian
+# package of that name; the archive ships the same module as python3-opencv.
+# Without this, dh_python3 would guess python3-opencv-python-headless and
+# produce an uninstallable package.
+opencv-python-headless python3-opencv
