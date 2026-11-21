@@ -13,3 +13,12 @@ venv/
 # Tool caches
 .mypy_cache/
 .ruff_cache/
+
+# Debian build artifacts (debian/rules clean removes these too)
+/.pybuild/
+/debian/.debhelper/
+/debian/make-fillable/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/*.substvars
+/debian/*.debhelper
