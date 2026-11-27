@@ -15,18 +15,26 @@ Homepage: https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable
 Package: make-fillable
 Architecture: all
 Depends:
+ poppler-utils,
  python3-numpy,
  python3-opencv,
  python3-pikepdf,
  ${misc:Depends},
  ${python3:Depends},
-Description: convert a scanned form PDF into a fillable AcroForm PDF
+Recommends:
+ libreoffice-writer,
+Description: convert a form PDF or Word document into a fillable AcroForm PDF
  make_fillable rasterises each page, uses OpenCV to find the places a human
  would write, and injects matching interactive form fields back into the
  original PDF with pikepdf. The page imagery is left untouched - only
  AcroForm widgets are added - so the result looks identical on paper but
  can be filled in and printed from any PDF viewer.
  .
- It creates one text field per empty cell of a bordered table grid, a text
- field above each blank write-on line, three separate fields for date
- blanks, and checkbox fields for small hollow squares.
+ It creates one text field per empty cell of a bordered table grid, one per
+ blank box ruled to write inside, a text field above each blank write-on
+ line, three separate fields for date blanks, and checkbox fields for small
+ hollow squares.
+ .
+ The input format is recognised from the file's own structure. A Word,
+ OpenDocument or RTF document is rendered to PDF by LibreOffice first, which
+ is why libreoffice-writer is recommended; PDF input does not need it.
