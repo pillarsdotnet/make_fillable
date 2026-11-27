@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "make_fillable"
-version = "1.0.0"
-description = "Convert a scanned form PDF into a fillable AcroForm PDF using OpenCV and pikepdf"
+version = "1.1.0"
+description = "Convert a form PDF or Word document into a fillable AcroForm PDF using OpenCV and pikepdf"
 readme = "README.md"
 requires-python = ">=3.11"
 # Kept as a TOML table, which setuptools deprecates, because noble must
@@ -17,7 +17,8 @@ requires-python = ">=3.11"
 # target; see .forgejo/workflows/registry.yml for the series matrix.
 license = { text = "MIT" }
 authors = [{ name = "pillarsdotnet", email = "pillarsdotnet@gmail.com" }]
-keywords = ["pdf", "acroform", "forms", "ocr", "opencv", "pikepdf", "scanning"]
+keywords = ["pdf", "acroform", "forms", "ocr", "opencv", "pikepdf", "scanning",
+            "docx", "word", "libreoffice"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: POSIX :: Linux",

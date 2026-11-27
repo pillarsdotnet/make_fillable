@@ -1,16 +1,19 @@
 # Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
-"""Convert a scanned form PDF into a fillable AcroForm PDF.
+"""Convert a form PDF or Word document into a fillable AcroForm PDF.
 
 Pipeline:
-  1. Render each page to an image via pdftoppm (poppler-utils)
-  2. Use OpenCV to detect:
+  1. Recognise the input by structure; render a word-processor document to
+     PDF with LibreOffice first (see ``inputs``)
+  2. Render each page to an image via pdftoppm (poppler-utils)
+  3. Use OpenCV to detect:
        - Bordered table grids        → one text field per empty cell
+       - Ruled blank boxes           → one text field filling the box
        - Horizontal underlines       → text fields
        - Date patterns (___/___/___) → three separate text fields
        - Small hollow squares        → checkboxes
-  3. Map image-space coordinates back to PDF-space coordinates,
+  4. Map image-space coordinates back to PDF-space coordinates,
      keeping fields clear of printed label text
-  4. Inject AcroForm fields into the original PDF with pikepdf
+  5. Inject AcroForm fields into the original PDF with pikepdf
 """
 
 from __future__ import annotations
@@ -25,6 +28,14 @@ import cv2
 import numpy as np
 import pikepdf
 from pikepdf import Array, Dictionary, Name, String
+
+from .inputs import (
+    ConversionError,
+    InputKind,
+    UnsupportedInputError,
+    convert_to_pdf,
+    sniff,
+)
 
 # ── tuneable thresholds ───────────────────────────────────────────────────────
 
@@ -79,6 +90,27 @@ CELL_SPECKLE_AREA_PX   = 12     # ink clusters this small are scanner noise
 CELL_GLYPH_MIN_H_PX    = 10     # a printed glyph is this tall at 300 dpi
 CELL_GLYPH_MIN_AREA_PX = 24     # …and covers at least this many dark pixels
 CELL_RESIDUAL_DARK     = 0.03   # ceiling on leftover ink (shading, halftones)
+
+# Blank-box detection (a rectangle ruled for someone to write inside).  Word
+# documents often draw a blank as a box rather than as a line.  Rendered, that
+# box is two parallel horizontal strokes, and the underline pass would make a
+# field of each — two fields stacked on one blank.  Recognising the pair as a
+# single shape fixes that, and gives boxed blanks on scanned forms one field
+# the size of the box.
+BOX_MIN_W_PX       = 60     # narrower than this holds no useful entry
+BOX_MIN_H_PX       = 20     # shorter than this is one thick rule, not a box
+BOX_MAX_H_PX       = 110    # taller than this is a table cell or a panel
+BOX_EDGE_TOL_PX    = 8      # how far the two strokes' ends may disagree
+BOX_SIDE_RUN_PX    = 2      # half-width of the column probed for a side
+BOX_SIDE_COVERAGE  = 0.70   # share of a side's height that must carry ink
+BOX_SIDE_GRAY_MAX  = 200    # a side counts as drawn below this grey value.
+                            # Renderers snap a horizontal hairline onto the
+                            # pixel grid but blend a vertical one across two
+                            # columns, so a drawn side can sit well above
+                            # DARK_THRESHOLD and still be plainly visible.
+BOX_INTERIOR_INK   = 0.02   # the inside of a blank box carries no print
+BOX_PROBE_INSET_PX = 3      # inset used when probing a box's interior
+BOX_INSET_PX       = 2      # keep the field just inside the drawn border
 
 # Checkbox detection (hollow square = outer contour with a large empty hole)
 CB_MIN_SIDE_PX    = 26
@@ -200,54 +232,143 @@ def is_grid_ruling(seg: tuple[int, int, int, int],
                for ex, ey, ew, eh in empty_cells)
 
 
-def detect_raw_segments(
-    gray: np.ndarray,
-    page_w_px: int,
-    empty_cells: list,
-    cells: list,
-) -> list:
-    """Return filtered blank-underline segments as ``(x1, y1, x2, y2)``."""
+def horizontal_strokes(gray: np.ndarray, min_width_px: int) -> list:
+    """Return every horizontal stroke at least *min_width_px* wide.
+
+    Each stroke is ``(x1, y1, x2, y2)`` in image space, and the result is
+    deduplicated and ordered top-to-bottom, left-to-right.  Two kernel heights
+    are opened in turn so that hairlines and heavier rules both survive.
+    """
     blur  = cv2.GaussianBlur(gray, (3, 3), 0)
     _, bw = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
 
-    min_w = int(page_w_px * LINE_MIN_WIDTH_RATIO)
-    max_w = int(page_w_px * LINE_MAX_WIDTH_RATIO)
-
-    raw = []
-    for kh in (2, LINE_MAX_HEIGHT_PX):
-        kern  = cv2.getStructuringElement(cv2.MORPH_RECT, (min_w, kh))
+    strokes = set()
+    for kernel_h in (2, LINE_MAX_HEIGHT_PX):
+        kern  = cv2.getStructuringElement(
+            cv2.MORPH_RECT, (min_width_px, kernel_h))
         lines = cv2.morphologyEx(bw, cv2.MORPH_OPEN, kern)
         contours, _ = cv2.findContours(
             lines, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         for c in contours:
             x, y, w, h = cv2.boundingRect(c)
-            if w < min_w:
-                continue
-            # filter 1: full-width decorative rule
-            if w > max_w:
-                continue
-            # filter 2: require blank space above (reject underlined text
-            # or instructions).  Exception: a date underline carries exactly
-            # two slash glyphs above it, which is still "blank enough" to be
-            # a writable field.
-            sample_y = max(0, y - ABOVE_BAND_PX)
-            above = gray[sample_y:y, x:x + w]
-            ink   = np.sum(above < DARK_THRESHOLD)
-            if above.size > 0 and ink / above.size > ABOVE_MAX_DARK_RATIO:
-                slashes = slash_centers_above(gray, x, y, x + w)
-                if len(slashes) != DATE_SLASH_COUNT:
-                    continue
-            # filter 3: ruling line of a fill-in grid, not a writable blank
-            if is_grid_ruling((x, y, w, h), cells, empty_cells):
-                continue
-            # filter 4: heavy ink below (text underscores, not form blanks)
-            bot = min(gray.shape[0], y + h + 8)
-            below = gray[y + h:bot, x:x + w]
-            if below.size and below.mean() < BELOW_INK_MEAN_MAX:
-                continue
-            raw.append((x, y, x + w, y + h))
+            if w >= min_width_px:
+                strokes.add((x, y, x + w, y + h))
 
-    return list({(r[0], r[1], r[2], r[3]) for r in raw})
+    return sorted(strokes, key=lambda s: (s[1], s[0]))
+
+
+def detect_raw_segments(
+    gray: np.ndarray,
+    page_w_px: int,
+    empty_cells: list,
+    cells: list,
+    boxes: list,
+) -> list:
+    """Return filtered blank-underline segments as ``(x1, y1, x2, y2)``."""
+    min_w = int(page_w_px * LINE_MIN_WIDTH_RATIO)
+    max_w = int(page_w_px * LINE_MAX_WIDTH_RATIO)
+
+    raw = []
+    for x1, y, x2, y2 in horizontal_strokes(gray, min_w):
+        x, w, h = x1, x2 - x1, y2 - y
+        # filter 1: full-width decorative rule
+        if w > max_w:
+            continue
+        # filter 2: require blank space above (reject underlined text
+        # or instructions).  Exception: a date underline carries exactly
+        # two slash glyphs above it, which is still "blank enough" to be
+        # a writable field.
+        sample_y = max(0, y - ABOVE_BAND_PX)
+        above = gray[sample_y:y, x:x + w]
+        ink   = np.sum(above < DARK_THRESHOLD)
+        if above.size > 0 and ink / above.size > ABOVE_MAX_DARK_RATIO:
+            slashes = slash_centers_above(gray, x, y, x + w)
+            if len(slashes) != DATE_SLASH_COUNT:
+                continue
+        # filter 3: ruling line of a fill-in grid, not a writable blank
+        if is_grid_ruling((x, y, w, h), cells, empty_cells):
+            continue
+        # filter 4: an edge of a blank box, which is already a field
+        if is_box_edge((x, y, w, h), boxes):
+            continue
+        # filter 5: heavy ink below (text underscores, not form blanks)
+        bot = min(gray.shape[0], y + h + 8)
+        below = gray[y + h:bot, x:x + w]
+        if below.size and below.mean() < BELOW_INK_MEAN_MAX:
+            continue
+        raw.append((x, y, x + w, y + h))
+
+    return raw
+
+# ── blank-box detection ───────────────────────────────────────────────────────
+
+def side_is_drawn(gray: np.ndarray, x: int, y_top: int, y_bot: int) -> bool:
+    """Return ``True`` when a vertical edge is drawn down column *x*."""
+    column = gray[y_top:y_bot,
+                  max(0, x - BOX_SIDE_RUN_PX):x + BOX_SIDE_RUN_PX + 1]
+    if column.size == 0:
+        return False
+    inked = column < BOX_SIDE_GRAY_MAX
+    return bool(inked.any(axis=1).mean() >= BOX_SIDE_COVERAGE)
+
+
+def overlaps_any_cell(box: tuple[int, int, int, int], cells: list) -> bool:
+    """Return ``True`` when *box* lies over a cell of a detected table grid."""
+    bx, by, bw, bh = box
+    return any(bx < cx + cw and bx + bw > cx
+               and by < cy + ch and by + bh > cy
+               for cx, cy, cw, ch in cells)
+
+
+def detect_boxes(gray: np.ndarray, page_w_px: int, cells: list) -> list:
+    """Return ``(x, y, w, h)`` rectangles ruled as blanks to write inside.
+
+    A blank box renders as two horizontal strokes of matching span, a short
+    way apart, closed at both ends, with nothing printed between them.  Each
+    stroke is paired with the nearest one below it that satisfies all four
+    tests, so a column of ruled lines is never mistaken for a column of boxes.
+    Rectangles belonging to a table grid are left to :func:`detect_tables`.
+    """
+    strokes = horizontal_strokes(gray, BOX_MIN_W_PX)
+    max_w   = int(page_w_px * LINE_MAX_WIDTH_RATIO)
+    paired: set[int] = set()
+    boxes: list = []
+
+    for i, top in enumerate(strokes):
+        if i in paired or top[2] - top[0] > max_w:
+            continue
+        for j in range(i + 1, len(strokes)):
+            bottom = strokes[j]
+            gap    = bottom[1] - top[3]
+            if gap > BOX_MAX_H_PX:
+                break               # strokes are sorted, so no later one fits
+            if j in paired or gap < BOX_MIN_H_PX:
+                continue
+            if (abs(bottom[0] - top[0]) > BOX_EDGE_TOL_PX
+                    or abs(bottom[2] - top[2]) > BOX_EDGE_TOL_PX):
+                continue
+            if not (side_is_drawn(gray, top[0], top[3], bottom[1])
+                    and side_is_drawn(gray, top[2], top[3], bottom[1])):
+                continue
+            p = BOX_PROBE_INSET_PX
+            interior = gray[top[3] + p:bottom[1] - p, top[0] + p:top[2] - p]
+            if (interior.size
+                    and (interior < DARK_THRESHOLD).mean() > BOX_INTERIOR_INK):
+                continue
+            paired |= {i, j}
+            boxes.append((top[0], top[1], top[2] - top[0], bottom[3] - top[1]))
+            break
+
+    return [box for box in boxes if not overlaps_any_cell(box, cells)]
+
+
+def is_box_edge(seg: tuple[int, int, int, int], boxes: list) -> bool:
+    """Return ``True`` when *seg* lies on, or inside, a detected blank box."""
+    x, y, w, h = seg
+    mid_y = y + h // 2
+    return any(x < bx + bw and x + w > bx
+               and by - BOX_EDGE_TOL_PX <= mid_y <= by + bh + BOX_EDGE_TOL_PX
+               for bx, by, bw, bh in boxes)
 
 # ── date-field classification ─────────────────────────────────────────────────
 
@@ -450,11 +571,11 @@ def to_decimals(vals: list) -> Array:
 
 # ── main processing ───────────────────────────────────────────────────────────
 
-# process drives rendering, detection and PDF mutation for every page; the
+# process_pdf drives rendering, detection and PDF mutation for every page; the
 # per-page closures and field loops push it past the statement/branch limits,
 # but keeping one linear narrative is clearer than splitting it, so the
 # complexity rules are suppressed.
-def process(  # noqa: C901, PLR0912, PLR0915
+def process_pdf(  # noqa: C901, PLR0912, PLR0915
         input_pdf: Path, output_pdf: Path) -> None:
     """Detect fields in *input_pdf*; write a fillable *output_pdf*."""
     print(f"Rendering pages from {input_pdf} …")  # noqa: T201  — progress
@@ -518,8 +639,9 @@ def process(  # noqa: C901, PLR0912, PLR0915
             return [to_pdf_x(px_x1), lly, to_pdf_x(px_x2), lly + h_pt]
 
         def make_cell_rect(px_x: float, px_y: float,
-                           px_w: float, px_h: float) -> list:
-            i = CELL_INSET_PX
+                           px_w: float, px_h: float,
+                           inset: int = CELL_INSET_PX) -> list:
+            i = inset
             return [
                 to_pdf_x(px_x + i),
                 to_pdf_y(px_y + px_h - i),
@@ -557,13 +679,15 @@ def process(  # noqa: C901, PLR0912, PLR0915
             page.Annots = Array()
 
         empty_cells, cells = detect_tables(gray)
-        raw_segments = detect_raw_segments(gray, img_w, empty_cells, cells)
+        boxes        = detect_boxes(gray, img_w, cells)
+        raw_segments = detect_raw_segments(
+            gray, img_w, empty_cells, cells, boxes)
         classified   = classify_lines(gray, raw_segments, img_w)
         checkboxes   = detect_checkboxes(gray)
 
         cb_centers = [(x + w // 2, y + h // 2) for (x, y, w, h) in checkboxes]
 
-        text_count = date_count = cell_count = cb_count = 0
+        text_count = date_count = cell_count = cb_count = box_count = 0
 
         # table cells (skip any cell that contains a checkbox)
         for (x, y, w, h) in empty_cells:
@@ -574,6 +698,13 @@ def process(  # noqa: C901, PLR0912, PLR0915
                            f"cell_{page_num + 1}_{field_index}")
             field_index += 1
             cell_count += 1
+
+        # boxes ruled as blanks to write inside
+        for (x, y, w, h) in boxes:
+            add_text_field(make_cell_rect(x, y, w, h, BOX_INSET_PX),
+                           f"box_{page_num + 1}_{field_index}")
+            field_index += 1
+            box_count += 1
 
         # underlines and dates
         for item in classified:
@@ -600,24 +731,48 @@ def process(  # noqa: C901, PLR0912, PLR0915
             cb_count += 1
 
         print(  # noqa: T201
-            f"{cell_count} cell, {text_count} text, {date_count} date, "
-            f"{cb_count} checkbox fields")
+            f"{cell_count} cell, {box_count} box, {text_count} text, "
+            f"{date_count} date, {cb_count} checkbox fields")
 
     pdf.save(output_pdf)
     print(f"\nSaved → {output_pdf}  ({field_index} fields total)")  # noqa: T201
+
+
+def process(input_path: Path, output_pdf: Path) -> None:
+    """Detect fields in *input_path*; write a fillable *output_pdf*.
+
+    *input_path* may be a PDF or a word-processor document (``.docx``, a
+    legacy ``.doc``, ``.odt`` or RTF); which one it is comes from the file's
+    own structure, not its name.  A word-processor document is rendered to
+    PDF by LibreOffice first, and that rendering supplies the page imagery
+    the fields are placed on.
+    """
+    if sniff(input_path) is InputKind.PDF:
+        process_pdf(input_path, output_pdf)
+        return
+
+    with tempfile.TemporaryDirectory() as tmp:
+        print(f"Rendering {input_path} to PDF …")  # noqa: T201  — progress
+        process_pdf(convert_to_pdf(input_path, Path(tmp)), output_pdf)
 
 
 def main(argv: list[str] | None = None) -> None:
     """Run the command-line interface."""
     parser = argparse.ArgumentParser(
         prog="make_fillable",
-        description="Convert a scanned form PDF into a fillable AcroForm PDF.")
+        description="Convert a form PDF or Word document into a fillable "
+                    "AcroForm PDF.")
     parser.add_argument("input", type=Path,
-                        help="path to the scanned input PDF")
+                        help="path to the input PDF or Word document")
     parser.add_argument("output", type=Path,
                         help="path to write the fillable PDF")
     args = parser.parse_args(argv)
-    process(args.input, args.output)
+    try:
+        process(args.input, args.output)
+    except (UnsupportedInputError, ConversionError) as exc:
+        # Both mean the user handed us something we cannot read, or has no
+        # LibreOffice to read it with; a usage error beats a traceback.
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":
