@@ -12,7 +12,12 @@
 # Bump:    pre-commit autoupdate
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    # Pinned by COMMIT, not by the tag v6.0.0, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/pre-commit/pre-commit-hooks 'refs/tags/<tag>^{}'
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c
     hooks:
       - id: check-merge-conflict
       - id: check-toml
@@ -21,13 +26,23 @@ repos:
       - id: trailing-whitespace
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    # Pinned by COMMIT, not by the tag v0.17.6, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/astral-sh/ruff-pre-commit 'refs/tags/<tag>^{}'
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10
     hooks:
       - id: ruff-check
         args: [--fix]
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.1
+    # Pinned by COMMIT, not by the tag v2.4.1, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/pre-commit/mirrors-mypy 'refs/tags/<tag>^{}'
+    rev: ad26ebfa797fcb9b8f83275937c1c1d6e126719c
     hooks:
       - id: mypy
         files: ^src/
@@ -40,18 +55,33 @@ repos:
           - pikepdf
 
   - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.10.1
+    # Pinned by COMMIT, not by the tag v3.10.1, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/rbubley/mirrors-prettier 'refs/tags/<tag>^{}'
+    rev: c035d5c3fc2ce295b961030061d09de67d9203dc
     hooks:
       - id: prettier
         types_or: [markdown, yaml]
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.50.0
+    # Pinned by COMMIT, not by the tag v0.50.0, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/igorshubovych/markdownlint-cli 'refs/tags/<tag>^{}'
+    rev: cbcdc463be5464e25e3e955a511599a67b9b987f
     hooks:
       - id: markdownlint
 
   - repo: https://github.com/adrienverge/yamllint
-    rev: v1.38.0
+    # Pinned by COMMIT, not by the tag v1.38.0, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/adrienverge/yamllint 'refs/tags/<tag>^{}'
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530
     hooks:
       - id: yamllint
 
