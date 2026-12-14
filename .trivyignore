@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+# Co-author: Claude Code.
+#
+# An entry here needs a reason, and the reason has to be about what this
+# package ships -- never "the build was red".
+
+# GHSA-jh2j-j4j9-crg3 (CVE-2023-4863) -- opencv-python-headless wheels
+# before 4.8.1.78 bundle a libwebp that is vulnerable. This package ships no
+# such wheel: it depends on python3-opencv, which links the system libwebp
+# that Ubuntu patches on its own schedule. The advisory describes a bundled
+# binary that noble's python3-opencv 4.6.0+dfsg-13.1ubuntu1 does not carry,
+# so it does not describe what anyone installing this package gets.
+#
+# Only noble's 4.6.0 pin matches it; resolute and stonking are both on
+# 4.10.0, which is past the 4.8.1.78 fix. Drop this entry when noble leaves
+# the series matrix in .forgejo/workflows/registry.yml.
+GHSA-jh2j-j4j9-crg3

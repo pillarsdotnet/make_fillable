@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+# Co-author: Claude Code.
+#
+# NOT AN INSTALL MANIFEST. Nothing installs from this file. The Debian
+# package depends on python3-opencv, python3-numpy and python3-pikepdf from
+# the archive, and pyproject.toml carries the real version floors for a pip
+# install. Running `pip install -r requirements.txt` would pull old pinned
+# wheels from PyPI; don't.
+#
+# This file exists so the vulnerability gate has something to read. `trivy
+# fs` scans lock files and a file named exactly requirements.txt; a
+# pyproject.toml dependency list is not one of them, so without this the
+# scan in .forgejo/workflows/registry.yml reported "Supported files for
+# scanner(s) not found" and passed having checked nothing. Measured
+# 2026-12-14.
+#
+# One pin per supported Ubuntu series, naming the upstream version that
+# series' package carries, because the deb is built for each of them and
+# trivy reports every pinned version separately. Keep these in step with the
+# series matrix in .forgejo/workflows/registry.yml; `rmadison -u ubuntu
+# python3-opencv python3-numpy python3-pikepdf` gives the versions.
+#
+# opencv-python-headless is the PyPI name pyproject.toml declares; the
+# archive ships the same module as python3-opencv (see
+# debian/py3dist-overrides), and the version below is that package's
+# upstream version. The difference matters for GHSA-jh2j-j4j9-crg3 -- see
+# .trivyignore.
+opencv-python-headless==4.6.0   # noble    24.04 (python3-opencv 4.6.0+dfsg-13.1ubuntu1)
+opencv-python-headless==4.10.0  # resolute 26.04 and stonking 26.10
+numpy==1.26.4                   # noble    24.04 (python3-numpy 1:1.26.4+ds-6ubuntu1)
+numpy==2.3.5                    # resolute 26.04 (python3-numpy 1:2.3.5+ds-3ubuntu1)
+numpy==2.4.6                    # stonking 26.10 (python3-numpy 1:2.4.6+ds-4ubuntu1)
+pikepdf==8.7.1                  # noble    24.04 (python3-pikepdf 8.7.1+dfsg-2build2)
+pikepdf==10.3.0                 # resolute 26.04 (python3-pikepdf 10.3.0+dfsg-1build1)
+pikepdf==10.5.0                 # stonking 26.10 (python3-pikepdf 10.5.0+dfsg-2)
