@@ -5,6 +5,7 @@
 #   * prettier     — format the Markdown and YAML
 #   * markdownlint — lint the Markdown (README.md)
 #   * yamllint     — lint the YAML
+#   * shellcheck   - lint the shell scripts
 #   * vale         — check the prose in Markdown (see .vale.ini)
 #
 # Setup:   pre-commit install        (installs the git hook)
@@ -87,6 +88,14 @@ repos:
 
   - repo: local
     hooks:
+      - id: shellcheck
+        name: shellcheck
+        # --severity=warning, because info and style findings drift between
+        # shellcheck versions while warnings and errors do not. CI installs
+        # the same pinned 0.11.0 from this instance's mirror (see lint.yml).
+        entry: shellcheck --severity=warning
+        language: system
+        types: [shell]
       - id: vale
         name: vale
         # The PyPI "vale" package wraps the official binary, so pre-commit
