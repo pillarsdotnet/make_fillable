@@ -11,6 +11,10 @@
 # Setup:   pre-commit install        (installs the git hook)
 # Run all: pre-commit run --all-files
 # Bump:    pre-commit autoupdate
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     # Pinned by COMMIT, not by the tag v6.0.0, which is what that tag
@@ -115,3 +119,16 @@ repos:
         require_serial: true
         types: [markdown]
         exclude: ^(CLAUDE\.md|\.claude/)
+
+  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
+    # Pinned by COMMIT, not by the tag v9.27.0, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/alessandrojcm/commitlint-pre-commit-hook 'refs/tags/<tag>^{}'
+    rev: 1f1ac45c93d1c2ce36b71330252c489a5f4f2724
+    hooks:
+      - id: commitlint
+        stages: [commit-msg]
+        additional_dependencies:
+          - "@commitlint/config-conventional"
