@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: make_fillable
 Upstream-Contact: Robert August Vincent II <pillarsdotnet@gmail.com>
-Source: https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable
+Source: https://github.com/pillarsdotnet/make_fillable
 
 Files: *
 Copyright: 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
