@@ -10,7 +10,7 @@ Build-Depends:
  python3-setuptools,
 Standards-Version: 4.7.0
 Rules-Requires-Root: no
-Homepage: https://forgejo.bobbalisa.org/pillarsdotnet/make_fillable
+Homepage: https://github.com/pillarsdotnet/make_fillable
 
 Package: make-fillable
 Architecture: all
