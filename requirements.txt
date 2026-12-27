@@ -23,13 +23,9 @@
 # opencv-python-headless is the PyPI name pyproject.toml declares; the
 # archive ships the same module as python3-opencv (see
 # debian/py3dist-overrides), and the version below is that package's
-# upstream version. The difference matters for GHSA-jh2j-j4j9-crg3 -- see
-# .trivyignore.
-opencv-python-headless==4.6.0   # noble    24.04 (python3-opencv 4.6.0+dfsg-13.1ubuntu1)
+# upstream version.
 opencv-python-headless==4.10.0  # resolute 26.04 and stonking 26.10
-numpy==1.26.4                   # noble    24.04 (python3-numpy 1:1.26.4+ds-6ubuntu1)
 numpy==2.3.5                    # resolute 26.04 (python3-numpy 1:2.3.5+ds-3ubuntu1)
 numpy==2.4.6                    # stonking 26.10 (python3-numpy 1:2.4.6+ds-4ubuntu1)
-pikepdf==8.7.1                  # noble    24.04 (python3-pikepdf 8.7.1+dfsg-2build2)
 pikepdf==10.3.0                 # resolute 26.04 (python3-pikepdf 10.3.0+dfsg-1build1)
 pikepdf==10.5.0                 # stonking 26.10 (python3-pikepdf 10.5.0+dfsg-2)
