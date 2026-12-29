@@ -22,6 +22,14 @@ db:
   repository:
     - forge.example.com/forge-owner/trivy-db
 
+  # THE SAME AGAIN, for the java index database: what trivy reaches for to
+  # identify a jar that carries no usable metadata. Until 2026-12-29 that
+  # pull came from mirror.gcr.io, the one external registry still in the
+  # path of a scan here. CI overrides this with TRIVY_JAVA_DB_REPOSITORY.
+  # No tag: trivy appends the schema version it wants, :1 today.
+  java-repository:
+    - forge.example.com/forge-owner/trivy-java-db
+
 scan:
   scanners:
     - vuln
